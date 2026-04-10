@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Deformable Body Simulation</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      display: flex; background: #0d0d1a; color: #ccd;
+      font-family: 'Courier New', monospace; font-size: 12px;
+      overflow: hidden; height: 100vh;
+    }
+
+    #sidebar {
+      width: 230px; min-width: 230px; height: 100vh; overflow-y: auto;
+      background: #111120; border-right: 1px solid #222240;
+      padding: 8px 10px; flex-shrink: 0;
+    }
+    h2 {
+      font-size: 10px; color: #5070a0; margin: 10px 0 4px;
+      text-transform: uppercase; letter-spacing: 1px;
+      border-bottom: 1px solid #1e1e36; padding-bottom: 2px;
+    }
+    .btn-group { display: flex; gap: 3px; flex-wrap: wrap; margin: 3px 0; }
+    .btn {
+      padding: 3px 9px; background: #181828; border: 1px solid #303050;
+      color: #778; cursor: pointer; font-family: inherit; font-size: 11px;
+      border-radius: 2px;
+    }
+    .btn:hover  { background: #222240; border-color: #4455aa; color: #aab; }
+    .btn.active { background: #1a2850; border-color: #3377ee; color: #88bbff; }
+
+    .ctrl { margin: 5px 0; }
+    .ctrl label { display: block; color: #667; font-size: 11px; margin-bottom: 1px; }
+    .ctrl input[type=range] { width: 100%; accent-color: #4488ff; }
+
+    .metric { display: flex; justify-content: space-between;
+              color: #2a9a4a; font-size: 11px; margin: 2px 0; }
+    .metric span { color: #44cc66; }
+
+    #canvas-container { flex: 1; height: 100vh; overflow: hidden; }
+    canvas { display: block; }
+
+    #hint {
+      position: absolute; bottom: 8px; left: 240px;
+      color: #334; font-size: 11px; pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+<div id="sidebar">
+  <h2>Solver</h2>
+  <div class="btn-group" id="solver-btns">
+    <button class="btn active" data-val="hitman">Hitman</button>
+    <button class="btn"        data-val="pbd">PBD</button>
+    <button class="btn"        data-val="xpbd">XPBD</button>
+    <button class="btn"        data-val="pd">PD</button>
+    <button class="btn"        data-val="vbd">VBD</button>
+  </div>
+
+  <h2>Primitive</h2>
+  <div class="btn-group" id="prim-btns">
+    <button class="btn active" data-val="cube">Cube</button>
+    <button class="btn"        data-val="sphere">Sphere</button>
+  </div>
+
+  <h2>Mesh Type</h2>
+  <div class="btn-group" id="mesh-btns">
+    <button class="btn active" data-val="tet">Tetrahedral</button>
+    <button class="btn"        data-val="surface">Surface</button>
+  </div>
+
+  <h2>Scene</h2>
+  <div class="btn-group" id="scene-btns">
+    <button class="btn active" data-val="1">1 Hang</button>
+    <button class="btn"        data-val="2">2 Fall</button>
+    <button class="btn"        data-val="3">3 Conflict</button>
+  </div>
+
+  <h2>Parameters</h2>
+  <div class="ctrl">
+    <label>Iterations: <span id="v-iter">10</span></label>
+    <input type="range" id="s-iter" min="1" max="60" value="10">
+  </div>
+  <div class="ctrl" id="row-stiff">
+    <label>Stiffness: <span id="v-stiff">0.50</span></label>
+    <input type="range" id="s-stiff" min="0.01" max="1" step="0.01" value="0.5">
+  </div>
+  <div class="ctrl" id="row-comp" style="display:none">
+    <label>Compliance: <span id="v-comp">0.0010</span></label>
+    <input type="range" id="s-comp" min="0.0001" max="0.05" step="0.0001" value="0.001">
+  </div>
+  <div class="ctrl">
+    <label>Friction μ: <span id="v-fric">0.30</span></label>
+    <input type="range" id="s-fric" min="0" max="1" step="0.01" value="0.3">
+  </div>
+  <div class="ctrl">
+    <label>Restitution: <span id="v-rest">0.30</span></label>
+    <input type="range" id="s-rest" min="0" max="1" step="0.01" value="0.3">
+  </div>
+  <div class="ctrl">
+    <label>Gravity: <span id="v-grav">9.80</span></label>
+    <input type="range" id="s-grav" min="0" max="30" step="0.1" value="9.8">
+  </div>
+  <div class="ctrl" style="margin-top:6px">
+    <label><input type="checkbox" id="s-pause">&nbsp;Paused</label>
+  </div>
+
+  <h2>Metrics</h2>
+  <div class="metric">FPS      <span id="m-fps">—</span></div>
+  <div class="metric">Vertices <span id="m-v">—</span></div>
+  <div class="metric">Edges    <span id="m-e">—</span></div>
+  <div class="metric">Tets     <span id="m-t">—</span></div>
+  <div class="metric">Avg err  <span id="m-err">—</span>%</div>
+  <div class="metric">Self-col <span id="m-sc">—</span></div>
+
+  <h2>Controls</h2>
+  <div style="color:#3a4a5a;font-size:11px;line-height:1.9">
+    RMB drag → orbit<br>
+    Scroll → zoom<br>
+    LMB → grab vertex<br>
+    Ctrl+LMB → pin / unpin<br>
+    R → reset scene<br>
+  </div>
+</div>
+
+<div id="canvas-container"></div>
+<div id="hint"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/p5@2.2.1/lib/p5.min.js"></script>
+<script src="hitman.js"></script>
+<script src="vbd.js"></script>
+<script src="mesh.js"></script>
+<script src="pbd.js"></script>
+<script src="xpbd.js"></script>
+<script src="pd.js"></script>
+<script src="collision.js"></script>
+<script src="scene.js"></script>
+<script src="ui.js"></script>
+<script src="sketch.js"></script>
+</body>
+</html>
